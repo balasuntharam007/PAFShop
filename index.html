@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Food Shop Profit Tracker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <!-- Chart.js for sales vs purchase & profit charts (app works gracefully offline too) -->
+    <script
+      src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"
+      defer
+    ></script>
+  </head>
+  <body>
+    <!-- ==================== AUTH / LOGIN GATE ==================== -->
+    <section class="auth-screen" id="auth-screen" aria-label="Sign in">
+      <div class="auth-card">
+        <div class="auth-brand">
+          <div class="brand-mark" aria-hidden="true">🍛</div>
+          <div>
+            <h1 class="auth-title" id="auth-shop-name">Food Shop Profit Tracker</h1>
+            <p class="auth-subtitle">Authorized Admin &amp; Staff Login Only</p>
+          </div>
+        </div>
+
+        <!-- Loading session -->
+        <div id="auth-loading" style="text-align: center; padding: 14px 0;">
+          <div class="auth-spinner"></div>
+          <p class="form-hint">Checking secure session...</p>
+        </div>
+
+        <!-- Firebase not configured yet on this device -->
+        <div id="auth-no-fb-view" class="hidden">
+          <div class="auth-error" style="margin-bottom: 14px;">
+            Firebase is not connected on this browser yet. Connect your Firebase project first to enable Admin &amp; User login.
+          </div>
+          <button type="button" class="btn btn-primary" style="width: 100%;" id="btn-auth-open-fb">
+            🔥 Connect Firebase Project
+          </button>
+          <p class="form-hint" style="margin-top: 10px;">
+            Tip: To connect every phone and computer automatically, paste your config into <code>js/firebase-config.js</code> on GitHub.
+          </p>
+        </div>
+
+        <!-- Email + Password Login Form -->
+        <div id="auth-login-view" class="hidden">
+          <div id="auth-error-box" class="auth-error hidden" style="margin-bottom: 12px;"></div>
+          <div id="auth-success-box" class="auth-success hidden" style="margin-bottom: 12px;"></div>
+
+          <form id="auth-login-form" class="auth-form">
+            <div class="form-group">
+              <label class="form-label" for="auth-email">Email</label>
+              <input
+                type="email"
+                id="auth-email"
+                class="input"
+                required
+                autocomplete="email"
+                placeholder="admin@yourshop.com"
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="auth-password">Password</label>
+              <input
+                type="password"
+                id="auth-password"
+                class="input"
+                required
+                autocomplete="current-password"
+                placeholder="Enter your password"
+              />
+            </div>
+            <button type="submit" class="btn btn-success" style="width: 100%; padding: 11px;" id="btn-auth-submit">
+              🔒 Sign In
+            </button>
+          </form>
+
+          <div class="auth-footer-links">
+            <button type="button" class="link-btn" id="btn-auth-forgot">Forgot password?</button>
+            <button type="button" class="link-btn" id="btn-auth-fb-settings" style="color: var(--text-muted);">
+              ⚙️ Firebase Config
+            </button>
+          </div>
+
+          <details style="margin-top: 14px;">
+            <summary style="cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-muted);">
+              First-time Admin setup?
+            </summary>
+            <ol class="setup-steps">
+              <li>Firebase Console → <strong>Build → Authentication → Get started</strong> → enable <strong>Email/Password</strong>.</li>
+              <li>Go to <strong>Authentication → Users → Add user</strong> to create your Admin email &amp; password, and copy its <strong>UID</strong>.</li>
+              <li>Go to <strong>Firestore Database → Start collection <code>users</code></strong> → Document ID = your Admin <strong>UID</strong> with fields: <code>email</code>, <code>displayName</code>, <code>role = "admin"</code>, <code>active = true</code>.</li>
+              <li>Sign in here as Admin, then add Staff (<code>user</code>) logins from <strong>Settings → Users &amp; Roles</strong>.</li>
+            </ol>
+          </details>
+        </div>
+
+        <!-- Signed in, but no active profile in Firestore users/{uid} -->
+        <div id="auth-no-profile-view" class="hidden">
+          <div class="auth-error" id="auth-no-profile-msg" style="margin-bottom: 12px;">
+            Your account is signed in, but no active role profile was found.
+          </div>
+          <div class="form-group" style="margin-bottom: 10px;">
+            <span class="form-label">Signed-in Email</span>
+            <div class="uid-box"><span id="auth-profile-email">—</span></div>
+          </div>
+          <div class="form-group" style="margin-bottom: 14px;">
+            <span class="form-label">Your Firebase User UID (copy for Admin / Firestore)</span>
+            <div class="uid-box">
+              <span id="auth-profile-uid">—</span>
+              <button type="button" class="btn btn-sm" id="btn-copy-uid">Copy</button>
+            </div>
+          </div>
+          <p class="form-hint" style="margin: 0 0 14px;">
+            <strong>If you are the first Admin:</strong> create a document in Firestore collection <code>users</code> with Document ID equal to the UID above and fields <code>email</code> (string), <code>role: "admin"</code> (string), <code>active: true</code> (boolean), then click <strong>Check Again</strong>.
+          </p>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-recheck-profile">↻ Check Again</button>
+            <button type="button" class="btn btn-sm" id="btn-no-profile-signout">Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MAIN APP SHELL (HIDDEN UNTIL LOGIN) ==================== -->
+    <div id="app-shell" class="hidden">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">🍛</div>
+          <div class="brand-text">
+            <div class="brand-title" id="header-shop-name">My Food Shop</div>
+            <div class="brand-subtitle">Daily Purchase · Parcel Sales · Actual Profit</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div class="user-chip" id="header-user-chip" title="Signed-in account">
+            <span class="role-pill user" id="header-role-pill">USER</span>
+            <span class="user-chip-name" id="header-user-name">User</span>
+          </div>
+          <button type="button" class="db-badge connected hide-mobile" id="btn-open-settings" data-admin-only title="Shop, Users & Firebase DB settings">
+            <span class="db-dot"></span>
+            <span id="db-status-label">Firebase</span>
+          </button>
+          <button type="button" class="btn btn-sm" id="btn-settings-icon" data-admin-only title="Settings & Users">
+            ⚙️ Settings
+          </button>
+          <button type="button" class="btn btn-sm" id="btn-sign-out" title="Sign out">
+            🚪 Sign Out
+          </button>
+        </div>
+      </div>
+      <nav class="nav-tabs" aria-label="Main Navigation">
+        <button type="button" class="nav-tab active" data-tab="dashboard" data-admin-only>📊 Dashboard</button>
+        <button type="button" class="nav-tab" data-tab="daily">📝 Daily Entry</button>
+        <button type="button" class="nav-tab" data-tab="menu">🍽️ Menu &amp; Prices</button>
+        <button type="button" class="nav-tab" data-tab="reports" data-admin-only>📈 Reports &amp; History</button>
+      </nav>
+    </header>
+
+    <main class="app-main">
+      <!-- ==================== TAB 1: DASHBOARD ==================== -->
+      <section class="tab-panel active" id="tab-dashboard">
+        <div class="page-toolbar">
+          <div>
+            <h1 class="page-title">Daily Profit Overview</h1>
+            <p class="page-subtitle" id="dashboard-date-label">Today</p>
+          </div>
+          <div class="toolbar-group no-print">
+            <div class="date-control">
+              <button type="button" id="dash-prev-day" title="Previous day">◀</button>
+              <input type="date" id="dash-date-input" aria-label="Dashboard date" />
+              <button type="button" id="dash-next-day" title="Next day">▶</button>
+            </div>
+            <button type="button" class="btn btn-sm" id="dash-today-btn">Today</button>
+            <button type="button" class="btn btn-primary btn-sm" id="dash-go-entry-btn">
+              + Enter Purchases &amp; Sales
+            </button>
+          </div>
+        </div>
+
+        <div id="dash-alert-container"></div>
+
+        <div class="kpi-grid" id="dash-kpi-grid">
+          <div class="kpi-card kpi-sell">
+            <div class="kpi-label">
+              Total Sales Revenue
+              <span class="kpi-chip sell">Selling</span>
+            </div>
+            <div class="kpi-value" id="dash-kpi-sales">Rs. 0.00</div>
+            <div class="kpi-meta" id="dash-kpi-sales-meta">0 parcels sold</div>
+          </div>
+          <div class="kpi-card kpi-buy">
+            <div class="kpi-label">
+              Total Purchases
+              <span class="kpi-chip buy">Purchase</span>
+            </div>
+            <div class="kpi-value" id="dash-kpi-purchases">Rs. 0.00</div>
+            <div class="kpi-meta" id="dash-kpi-purchases-meta">0 units bought</div>
+          </div>
+          <div class="kpi-card kpi-expense">
+            <div class="kpi-label">Other Expenses</div>
+            <div class="kpi-value" id="dash-kpi-expenses">Rs. 0.00</div>
+            <div class="kpi-meta" id="dash-kpi-expenses-meta">0 expense items</div>
+          </div>
+          <div class="kpi-card kpi-profit" id="dash-kpi-profit-card">
+            <div class="kpi-label">
+              Actual Net Profit
+              <span class="kpi-chip profit" id="dash-kpi-margin">0%</span>
+            </div>
+            <div class="kpi-value positive" id="dash-kpi-profit">Rs. 0.00</div>
+            <div class="kpi-meta" id="dash-kpi-profit-meta">Gross profit on sold: Rs. 0.00</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Sales vs Purchases &amp; Profit (Last 14 Days)</h2>
+                <p class="card-desc">Yellow = Purchase Cost · Green = Sales · Line = Actual Net Profit</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="chart-wrap" id="dash-trend-wrap">
+                <canvas id="dash-trend-chart"></canvas>
+              </div>
+              <div class="empty-state hidden" id="dash-trend-empty">
+                <div class="emoji">📅</div>
+                <h4>No daily entries yet</h4>
+                <p>Record your first day's purchased quantities and parcels sold to see live trends here.</p>
+                <button type="button" class="btn btn-primary btn-sm" id="dash-empty-entry-btn">
+                  Start Today's Entry
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Item Profit (Selected Day)</h2>
+                <p class="card-desc">Cash profit per item (Sales − Purchase Cost)</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="chart-wrap" id="dash-item-wrap">
+                <canvas id="dash-item-chart"></canvas>
+              </div>
+              <div class="empty-state hidden" id="dash-item-empty">
+                <div class="emoji">🍲</div>
+                <h4>No sales recorded for this date</h4>
+                <p>Enter purchased units and sold parcels on this day to compare profit across items.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Quick Breakdown — Selected Day</h2>
+              <p class="card-desc">Only items with activity are shown below</p>
+            </div>
+            <button type="button" class="btn btn-sm no-print" id="dash-print-btn">🖨️ Print Summary</button>
+          </div>
+          <div class="table-scroll">
+            <table class="sheet" id="dash-breakdown-table">
+              <thead>
+                <tr>
+                  <th>Food Item</th>
+                  <th class="col-buy num">Bought (pcs)</th>
+                  <th class="col-buy num">Buy Cost</th>
+                  <th class="col-sell num">Sold Parcels</th>
+                  <th class="col-sell num">Sales Total</th>
+                  <th class="num">Left / Waste</th>
+                  <th class="num">Gross Profit</th>
+                  <th class="num">Actual Profit</th>
+                </tr>
+              </thead>
+              <tbody id="dash-breakdown-body"></tbody>
+              <tfoot id="dash-breakdown-foot"></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: DAILY ENTRY ==================== -->
+      <section class="tab-panel" id="tab-daily">
+        <div class="page-toolbar">
+          <div>
+            <h1 class="page-title">Daily Purchase &amp; Sales Entry</h1>
+            <p class="page-subtitle">
+              Yellow = Quantities you <strong>purchase</strong> · Green = Parcels you <strong>sell</strong>
+            </p>
+          </div>
+          <div class="toolbar-group no-print">
+            <div class="date-control">
+              <button type="button" id="entry-prev-day" title="Previous day">◀</button>
+              <input type="date" id="entry-date-input" aria-label="Entry date" />
+              <button type="button" id="entry-next-day" title="Next day">▶</button>
+            </div>
+            <button type="button" class="btn btn-sm" id="entry-today-btn">Today</button>
+            <button type="button" class="btn btn-sm" id="entry-copy-prev-btn" title="Copy yesterday's purchase quantities">
+              📋 Copy Prev Purchases
+            </button>
+            <button type="button" class="btn btn-sm" id="entry-clear-btn">Clear Day</button>
+          </div>
+        </div>
+
+        <div id="entry-alert-container"></div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Food Sheet — <span id="entry-date-nice"></span></h2>
+              <p class="card-desc">
+                Prices are saved with this day so future menu price changes never alter past profit.
+              </p>
+            </div>
+            <div class="toolbar-group">
+              <label class="badge badge-neutral" style="cursor: pointer; padding: 6px 10px;">
+                <input type="checkbox" id="toggle-loose-col" checked style="margin: 0 4px 0 0;" />
+                Show loose pcs column
+              </label>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="sheet" id="entry-table">
+              <thead>
+                <tr class="group-row">
+                  <th rowspan="2" style="text-align: left; min-width: 155px;">Foods</th>
+                  <th colspan="3" class="col-buy-group">Purchase (Yellow Sheet)</th>
+                  <th colspan="4" class="col-sell-group" id="entry-sell-group-th">Selling (Green Sheet)</th>
+                  <th colspan="3">Actual Profit</th>
+                </tr>
+                <tr>
+                  <th class="col-buy num">Unit Price</th>
+                  <th class="col-buy center">Bought Qty</th>
+                  <th class="col-buy num">Buy Cost</th>
+                  <th class="col-sell num">Parcel Price</th>
+                  <th class="col-sell center">Sold Parcels</th>
+                  <th class="col-sell center loose-col">Loose pcs</th>
+                  <th class="col-sell num">Sales Total</th>
+                  <th class="num">Left / Waste</th>
+                  <th class="num">COGS Profit</th>
+                  <th class="num">Cash Profit</th>
+                </tr>
+              </thead>
+              <tbody id="entry-table-body"></tbody>
+              <tfoot id="entry-table-foot"></tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Daily Shop Expenses</h2>
+                <p class="card-desc">Parcel bags, gas, delivery, helper wage, oil, etc. (subtracted from actual profit)</p>
+              </div>
+              <span class="badge badge-warn" id="entry-expense-total-badge">Rs. 0.00</span>
+            </div>
+            <div class="card-body">
+              <form id="expense-form" class="expense-form">
+                <input
+                  type="text"
+                  id="exp-label"
+                  class="input"
+                  placeholder="e.g. Parcel covers, Gas..."
+                  required
+                />
+                <select id="exp-category" class="select" aria-label="Expense category"></select>
+                <input
+                  type="number"
+                  id="exp-amount"
+                  class="input"
+                  placeholder="Amount"
+                  step="0.01"
+                  min="0.01"
+                  required
+                />
+                <button type="submit" class="btn btn-primary">+ Add</button>
+              </form>
+              <div class="expense-list" id="expense-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Day Notes &amp; Profit Summary</h2>
+                <p class="card-desc">Keep quick notes (weather, festival, leftover plan)</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="form-group mb-16">
+                <label class="form-label" for="entry-notes">Notes for this day</label>
+                <textarea
+                  id="entry-notes"
+                  class="textarea"
+                  placeholder="e.g. Rainy evening, 5 parottas kept for tomorrow morning..."
+                ></textarea>
+              </div>
+              <div class="preview-box" style="grid-template-columns: repeat(2, 1fr);">
+                <div>
+                  <div class="lbl">Gross Profit (Sold Only)</div>
+                  <div class="val val-profit" id="entry-summary-gross">Rs. 0.00</div>
+                </div>
+                <div>
+                  <div class="lbl">Unsold Stock Cost</div>
+                  <div class="val" id="entry-summary-unsold">Rs. 0.00</div>
+                </div>
+                <div>
+                  <div class="lbl">Adjusted Profit (Gross − Exp)</div>
+                  <div class="val" id="entry-summary-adjusted">Rs. 0.00</div>
+                </div>
+                <div>
+                  <div class="lbl">Actual Cash Profit</div>
+                  <div class="val val-profit" id="entry-summary-net">Rs. 0.00</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: MENU & PRICES ==================== -->
+      <section class="tab-panel" id="tab-menu">
+        <div class="page-toolbar">
+          <div>
+            <h1 class="page-title">Menu &amp; Prices Master</h1>
+            <p class="page-subtitle">
+              Edit your Yellow (purchase unit price) and Green (parcel qty &amp; selling price) list anytime
+            </p>
+          </div>
+          <div class="toolbar-group no-print">
+            <input
+              type="search"
+              id="menu-search"
+              class="search-input"
+              placeholder="Search food name..."
+            />
+            <div class="filter-pills" id="menu-filter-pills">
+              <button type="button" class="filter-pill active" data-filter="all">All</button>
+              <button type="button" class="filter-pill" data-filter="profit">Profitable</button>
+              <button type="button" class="filter-pill" data-filter="issue">Check Price</button>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-add-item" data-admin-only>+ Add Food Item</button>
+          </div>
+        </div>
+
+        <div id="menu-alert-container"></div>
+
+        <div class="card">
+          <div class="table-scroll">
+            <table class="sheet">
+              <thead>
+                <tr class="group-row">
+                  <th rowspan="2" style="text-align: left;">Foods</th>
+                  <th class="col-buy-group">Yellow (Purchase)</th>
+                  <th colspan="3" class="col-sell-group">Green (Selling)</th>
+                  <th colspan="4">Profit Per Parcel</th>
+                  <th rowspan="2" class="center no-print" data-admin-only>Actions</th>
+                </tr>
+                <tr>
+                  <th class="col-buy num">Unit Price</th>
+                  <th class="col-sell center">Parcel Qty</th>
+                  <th class="col-sell num">Parcel Price</th>
+                  <th class="col-sell num">Sell / Unit</th>
+                  <th class="num">Cost / Parcel</th>
+                  <th class="num">Profit / Parcel</th>
+                  <th class="num">Margin %</th>
+                  <th class="center">Status</th>
+                </tr>
+              </thead>
+              <tbody id="menu-table-body"></tbody>
+            </table>
+          </div>
+          <div class="card-body" style="border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+            <span class="form-hint">
+              Pre-loaded with the exact 13 items from your uploaded Yellow &amp; Green price sheets.
+            </span>
+            <button type="button" class="btn btn-sm no-print" id="btn-reset-seed" data-admin-only>
+              ↺ Reset to Default Sheet Prices
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: REPORTS & HISTORY ==================== -->
+      <section class="tab-panel" id="tab-reports">
+        <div class="page-toolbar">
+          <div>
+            <h1 class="page-title">Profit Reports &amp; History</h1>
+            <p class="page-subtitle">Analyze actual profit across days and individual food items</p>
+          </div>
+          <div class="toolbar-group no-print">
+            <div class="filter-pills" id="report-range-pills">
+              <button type="button" class="filter-pill" data-range="7">7 Days</button>
+              <button type="button" class="filter-pill active" data-range="month">This Month</button>
+              <button type="button" class="filter-pill" data-range="30">30 Days</button>
+              <button type="button" class="filter-pill" data-range="all">All Time</button>
+              <button type="button" class="filter-pill" data-range="custom">Custom</button>
+            </div>
+            <div id="report-custom-dates" class="toolbar-group hidden">
+              <input type="date" id="report-from" class="input" style="width: auto; padding: 6px 9px;" />
+              <span>to</span>
+              <input type="date" id="report-to" class="input" style="width: auto; padding: 6px 9px;" />
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-export-csv">⬇ Export CSV</button>
+            <button type="button" class="btn btn-sm" id="btn-print-report">🖨️ Print</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-sell">
+            <div class="kpi-label">Total Sales</div>
+            <div class="kpi-value" id="rep-kpi-sales">Rs. 0.00</div>
+            <div class="kpi-meta" id="rep-kpi-sales-meta">0 parcels · 0 active days</div>
+          </div>
+          <div class="kpi-card kpi-buy">
+            <div class="kpi-label">Total Purchases</div>
+            <div class="kpi-value" id="rep-kpi-purchases">Rs. 0.00</div>
+            <div class="kpi-meta" id="rep-kpi-purchases-meta">0 units bought</div>
+          </div>
+          <div class="kpi-card kpi-expense">
+            <div class="kpi-label">Total Expenses</div>
+            <div class="kpi-value" id="rep-kpi-expenses">Rs. 0.00</div>
+            <div class="kpi-meta" id="rep-kpi-unsold-meta">Unsold value: Rs. 0.00</div>
+          </div>
+          <div class="kpi-card kpi-profit" id="rep-kpi-profit-card">
+            <div class="kpi-label">
+              Actual Net Profit
+              <span class="kpi-chip profit" id="rep-kpi-margin">0%</span>
+            </div>
+            <div class="kpi-value positive" id="rep-kpi-profit">Rs. 0.00</div>
+            <div class="kpi-meta" id="rep-kpi-avg-meta">Avg/day: Rs. 0.00</div>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Profit Trend</h2>
+              <p class="card-desc" id="rep-range-label">Selected period</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="chart-wrap" id="rep-trend-wrap">
+              <canvas id="rep-trend-chart"></canvas>
+            </div>
+            <div class="empty-state hidden" id="rep-empty-state">
+              <div class="emoji">📉</div>
+              <h4>No recorded days in this period</h4>
+              <p>Try picking a wider date range or enter daily purchases and sales in the Daily Entry tab.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Item-wise Profitability</h2>
+              <p class="card-desc">Sorted by highest actual cash profit first</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="sheet">
+              <thead>
+                <tr>
+                  <th>Food Item</th>
+                  <th class="col-buy num">Bought (pcs)</th>
+                  <th class="col-buy num">Buy Cost</th>
+                  <th class="col-sell num">Parcels Sold</th>
+                  <th class="col-sell num">Units Sold</th>
+                  <th class="col-sell num">Sales Revenue</th>
+                  <th class="num">Left / Waste</th>
+                  <th class="num">Gross Profit</th>
+                  <th class="num">Actual Profit</th>
+                </tr>
+              </thead>
+              <tbody id="rep-items-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Day-by-Day History</h2>
+              <p class="card-desc">Click any row to open and edit that day in Daily Entry</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="sheet">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th class="col-buy num">Purchases</th>
+                  <th class="col-sell num">Sales</th>
+                  <th class="num">Expenses</th>
+                  <th class="num">Gross Profit</th>
+                  <th class="num">Actual Net Profit</th>
+                  <th class="num">Margin</th>
+                  <th class="hide-mobile">Notes</th>
+                  <th class="center no-print">Action</th>
+                </tr>
+              </thead>
+              <tbody id="rep-days-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky bottom bar shown on Daily Entry tab -->
+    <div class="sticky-summary hidden no-print" id="entry-sticky-bar">
+      <div class="sticky-summary-inner">
+        <div class="summary-metrics">
+          <div class="summary-metric buy">
+            <div class="lbl">Purchases</div>
+            <div class="val" id="sticky-buy">Rs. 0.00</div>
+          </div>
+          <div class="summary-metric sell">
+            <div class="lbl">Sales</div>
+            <div class="val" id="sticky-sell">Rs. 0.00</div>
+          </div>
+          <div class="summary-metric">
+            <div class="lbl">Expenses</div>
+            <div class="val" id="sticky-exp">Rs. 0.00</div>
+          </div>
+          <div class="summary-metric profit" id="sticky-net-wrap">
+            <div class="lbl">Actual Net Profit</div>
+            <div class="val" id="sticky-net">Rs. 0.00</div>
+          </div>
+          <span class="unsaved-pill hidden" id="unsaved-indicator">● Unsaved changes</span>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-success" id="btn-save-day">
+            💾 Save Day to DB
+          </button>
+        </div>
+      </div>
+    </div>
+
+    </div><!-- /#app-shell -->
+
+    <!-- ==================== MODAL: ADD / EDIT FOOD ITEM ==================== -->
+    <div class="modal-backdrop hidden" id="item-modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal">
+        <div class="modal-header">
+          <h3 class="modal-title" id="item-modal-title">Add Food Item</h3>
+          <button type="button" class="btn btn-sm btn-icon" id="item-modal-close">✕</button>
+        </div>
+        <form id="item-form">
+          <div class="modal-body">
+            <input type="hidden" id="item-id" />
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="item-name">Food Name *</label>
+                <input type="text" id="item-name" class="input" required placeholder="e.g. இடியப்பம் or Samosa" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="item-subtitle">English / Tamil Note</label>
+                <input type="text" id="item-subtitle" class="input" placeholder="e.g. Idiyappam" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="item-buy-price">Purchase Unit Price (Yellow) *</label>
+                <input
+                  type="number"
+                  id="item-buy-price"
+                  class="input"
+                  step="0.01"
+                  min="0"
+                  required
+                />
+                <span class="form-hint">Cost to buy 1 single piece</span>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="item-parcel-qty">Parcel Quantity (Green) *</label>
+                <input
+                  type="number"
+                  id="item-parcel-qty"
+                  class="input"
+                  step="1"
+                  min="1"
+                  required
+                />
+                <span class="form-hint">How many pieces inside 1 parcel</span>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="item-parcel-price">Parcel Selling Price (Green) *</label>
+                <input
+                  type="number"
+                  id="item-parcel-price"
+                  class="input"
+                  step="0.01"
+                  min="0"
+                  required
+                />
+                <span class="form-hint">Price customer pays for 1 parcel</span>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="item-sort-order">Display Order</label>
+                <input type="number" id="item-sort-order" class="input" step="1" min="1" />
+              </div>
+            </div>
+
+            <div class="preview-box" id="item-econ-preview">
+              <div>
+                <div class="lbl">Cost / Parcel</div>
+                <div class="val" id="prev-cost">Rs. 0.00</div>
+              </div>
+              <div>
+                <div class="lbl">Profit / Parcel</div>
+                <div class="val" id="prev-profit">Rs. 0.00</div>
+              </div>
+              <div>
+                <div class="lbl">Margin %</div>
+                <div class="val" id="prev-margin">0%</div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn" id="item-modal-cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Item</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: SETTINGS & FIREBASE DB ==================== -->
+    <div class="modal-backdrop hidden" id="settings-modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal modal-lg">
+        <div class="modal-header">
+          <h3 class="modal-title">Shop Settings &amp; Firebase Database</h3>
+          <button type="button" class="btn btn-sm btn-icon" id="settings-modal-close">✕</button>
+        </div>
+        <div class="modal-body">
+          <!-- Shop preferences (Admin only when signed in) -->
+          <div id="settings-admin-sections">
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="set-shop-name">Shop Name</label>
+              <input type="text" id="set-shop-name" class="input" placeholder="My Food Shop" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="set-currency">Currency Symbol</label>
+              <select id="set-currency" class="select">
+                <option value="Rs.">Rs. (Sri Lanka / India)</option>
+                <option value="LKR">LKR</option>
+                <option value="₹">₹ (INR)</option>
+                <option value="$">$ (USD)</option>
+                <option value="RM">RM (MYR)</option>
+                <option value="SGD">SGD</option>
+              </select>
+            </div>
+          </div>
+          <div class="toolbar-group mt-16">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-shop-settings">
+              Save Shop Settings
+            </button>
+          </div>
+
+          <hr class="divider" />
+
+          <!-- Users & Roles (Admin only) -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div>
+              <h4 style="margin: 0; font-size: 14.5px;">👥 Users &amp; Roles (Admin &amp; Staff Logins)</h4>
+              <p class="form-hint" style="margin: 2px 0 0;">
+                <strong>Admin</strong> sees everything &amp; edits prices. <strong>User</strong> (staff) can enter Daily Entry &amp; view Menu prices only.
+              </p>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-refresh-users">↻ Refresh</button>
+          </div>
+
+          <form id="create-user-form" class="form-grid mt-16" style="padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-alt);">
+            <div class="form-group">
+              <label class="form-label" for="new-user-name">Display Name *</label>
+              <input type="text" id="new-user-name" class="input" required placeholder="e.g. Cashier 1" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="new-user-role">Role *</label>
+              <select id="new-user-role" class="select">
+                <option value="user">User (Staff — Daily Entry)</option>
+                <option value="admin">Admin (Full Access)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="new-user-email">Email *</label>
+              <input type="email" id="new-user-email" class="input" required placeholder="staff@yourshop.com" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="new-user-password">Password * (min 6 chars)</label>
+              <input type="password" id="new-user-password" class="input" required minlength="6" placeholder="••••••" />
+            </div>
+            <div class="form-group full" style="flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+              <span class="form-hint">Creates login without signing you out.</span>
+              <button type="submit" class="btn btn-success btn-sm" id="btn-create-user">+ Create Login</button>
+            </div>
+          </form>
+
+          <div class="expense-list mt-16" id="users-list"></div>
+
+          <details style="margin-top: 10px;">
+            <summary style="cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-muted);">
+              Already created a user in Firebase Console? Add by UID
+            </summary>
+            <form id="link-uid-form" class="form-grid" style="margin-top: 10px;">
+              <div class="form-group">
+                <input type="text" id="link-uid-id" class="input code" required placeholder="Firebase Auth UID" />
+              </div>
+              <div class="form-group">
+                <input type="email" id="link-uid-email" class="input" required placeholder="Email address" />
+              </div>
+              <div class="form-group">
+                <input type="text" id="link-uid-name" class="input" placeholder="Display name" />
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 8px;">
+                <select id="link-uid-role" class="select">
+                  <option value="user">User</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm">Save</button>
+              </div>
+            </form>
+          </details>
+
+          <hr class="divider" />
+          </div>
+
+          <!-- Firebase status & config -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div>
+              <h4 style="margin: 0; font-size: 14.5px;">🔥 Firebase Cloud Firestore</h4>
+              <p class="form-hint" style="margin: 2px 0 0;" id="settings-fb-status-text">
+                Currently running in Local Browser Mode. Connect Firebase to sync across phone &amp; computer.
+              </p>
+            </div>
+            <span class="badge badge-warn" id="settings-fb-badge">Local Mode</span>
+          </div>
+
+          <div id="settings-fb-error" class="alert-banner danger mt-16 hidden"></div>
+
+          <div class="form-group mt-16">
+            <label class="form-label" for="fb-config-json">
+              Paste your Firebase <code>firebaseConfig</code> (JSON or JS snippet)
+            </label>
+            <textarea
+              id="fb-config-json"
+              class="textarea input code"
+              rows="6"
+              placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}'
+            ></textarea>
+            <span class="form-hint">
+              Tip: You can paste either pure JSON or the whole <code>const firebaseConfig = { ... };</code> snippet from Firebase Console.
+            </span>
+          </div>
+
+          <div class="toolbar-group mt-16">
+            <button type="button" class="btn btn-success btn-sm" id="btn-fb-connect">
+              Test &amp; Connect Firebase
+            </button>
+            <button type="button" class="btn btn-sm hidden" id="btn-fb-sync-local">
+              ⬆ Push Local Data to Firebase
+            </button>
+            <button type="button" class="btn btn-danger btn-sm hidden" id="btn-fb-disconnect">
+              Disconnect (Use Local Mode)
+            </button>
+          </div>
+
+          <details style="margin-top: 14px;">
+            <summary style="cursor: pointer; font-weight: 600; font-size: 12.5px; color: var(--text);">
+              Quick 5-Step Firebase Setup Guide
+            </summary>
+            <ol class="setup-steps">
+              <li>Go to Firebase Console and create a free project.</li>
+              <li>Open <strong>Build → Firestore Database → Create database</strong> (choose a nearby region, start in <em>Test Mode</em> for quick setup).</li>
+              <li>Go to <strong>Project Settings → General → Your apps → Web (&lt;/&gt;)</strong> and register your app.</li>
+              <li>Copy the <code>firebaseConfig</code> object and paste it above (or into <code>js/firebase-config.js</code>).</li>
+              <li>Click <strong>Test &amp; Connect Firebase</strong> — your 13 food items seed into Firestore automatically!</li>
+            </ol>
+          </details>
+
+          <!-- Backup / Restore (Admin only) -->
+          <div id="settings-backup-section">
+          <hr class="divider" />
+          <h4 style="margin: 0 0 8px; font-size: 14px;">💾 Backup &amp; Restore</h4>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-sm" id="btn-backup-export">⬇ Download JSON Backup</button>
+            <label class="btn btn-sm" style="cursor: pointer;">
+              ⬆ Restore JSON Backup
+              <input type="file" id="input-backup-import" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="settings-modal-done">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast-container" aria-live="polite"></div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>

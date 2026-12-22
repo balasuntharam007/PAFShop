@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Role-based access rules for Food Shop Profit Tracker.
+    //
+    // Roles stored in users/{uid}:
+    //   {
+    //     uid: "<Auth UID>",
+    //     email: "owner@example.com",
+    //     displayName: "Shop Owner",
+    //     role: "admin",   // "admin" or "user"
+    //     active: true
+    //   }
+    //
+    // First-time Admin setup:
+    //   1. Firebase Console -> Authentication -> Sign-in method -> Enable Email/Password.
+    //   2. Authentication -> Users -> Add user (your Admin email & password) -> copy UID.
+    //   3. Firestore Database -> Start collection "users" -> Document ID = <ADMIN_UID>
+    //      Fields: email (string), displayName (string), role = "admin" (string), active = true (boolean).
+    //   4. Sign in to the app as Admin -> open Settings -> Users & Roles to add Staff ("user") logins.
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasActiveProfile() {
+      return isSignedIn()
+        && exists(userDocPath(request.auth.uid))
+        && get(userDocPath(request.auth.uid)).data.active != false;
+    }
+
+    function isAdmin() {
+      return hasActiveProfile()
+        && get(userDocPath(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Users collection:
+    // - A signed-in user may fetch ONLY their own profile doc (to check role/active status).
+    // - Only admins may list all users or create/update/delete profiles.
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Food menu & prices:
+    // - Active admin & staff can read.
+    // - Only admin can add, edit, or delete items/prices.
+    match /items/{itemId} {
+      allow read: if hasActiveProfile();
+      allow write: if isAdmin();
+    }
+
+    // Daily purchase, sales, and expense logs:
+    // - Active admin & staff can read, create, and update daily entries.
+    // - Only admin can delete a daily log.
+    match /daily_logs/{dateId} {
+      allow read, create, update: if hasActiveProfile();
+      allow delete: if isAdmin();
+    }
+
+    // Shop settings (shop name, currency, UI preferences):
+    // - Active admin & staff can read.
+    // - Only admin can change shop settings.
+    match /settings/{docId} {
+      allow read: if hasActiveProfile();
+      allow write: if isAdmin();
+    }
+  }
+}
